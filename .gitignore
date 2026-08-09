@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Environment files (never commit real secrets)
+.env
+.env.local
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testing / coverage
+coverage/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Prisma
+backend/prisma/*.db
+
+# TypeScript build info
+*.tsbuildinfo

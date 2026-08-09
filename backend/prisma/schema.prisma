@@ -1,0 +1,79 @@
+// Prisma schema for the Richpanel Resolution Time application.
+//
+// Data model:
+//   Agent --(1:1 via AgentSchedule)--> Schedule --(1:many)--> ScheduleDay
+//
+// Conventions:
+//   - `ScheduleDay.dayOfWeek` uses 0=Sunday .. 6=Saturday (JavaScript `Date#getDay()`
+//     convention), NOT Luxon's ISO 1=Monday..7=Sunday. The domain layer is responsible
+//     for converting between the two at the single point where Luxon is used.
+//   - `startTime` / `endTime` are stored as "HH:mm" strings because they represent a
+//     recurring wall-clock time (interpreted in the schedule's own IANA timezone every
+//     week), not a fixed instant in time.
+//   - An overnight shift is represented naturally by `startTime >= endTime`
+//     (e.g. "18:00" - "02:00"); the domain layer interprets this as spanning midnight.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Agent {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(120)
+  email     String   @unique @db.VarChar(255)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agentSchedule AgentSchedule?
+
+  @@map("agents")
+}
+
+model Schedule {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(120)
+  timezone  String   @db.VarChar(64)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  days           ScheduleDay[]
+  agentSchedules AgentSchedule[]
+
+  @@map("schedules")
+}
+
+model ScheduleDay {
+  id           Int      @id @default(autoincrement())
+  scheduleId   Int
+  dayOfWeek    Int      @db.TinyInt // 0=Sunday .. 6=Saturday
+  startTime    String   @db.VarChar(5) // "HH:mm"
+  endTime      String   @db.VarChar(5) // "HH:mm"
+  isWorkingDay Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, dayOfWeek])
+  @@index([scheduleId])
+  @@map("schedule_days")
+}
+
+model AgentSchedule {
+  id         Int      @id @default(autoincrement())
+  agentId    Int      @unique
+  scheduleId Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  agent    Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId])
+  @@map("agent_schedules")
+}
