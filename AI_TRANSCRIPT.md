@@ -10,10 +10,9 @@ assignment's development workflow is completed.
 session used to generate all code in this repository). Each conversation below corresponds to one
 user message and the AI's full reply in that session.
 
-**Completeness note:** This document is updated continuously throughout development. If you are
-reading this before the project is finished, later phases (and their prompts/responses) may not
-yet be present — the final commit's version of this file is the complete record for the whole
-build.
+**Completeness note:** This document was updated incrementally after each of the 9 development
+phases and is now complete — it is the full record of the AI conversation for the whole build,
+from initial planning through final review.
 
 ---
 
@@ -568,4 +567,44 @@ rebuilding and observing a clean container start.
 
 ---
 
-*(Further conversations are appended below as subsequent phases are completed.)*
+## Phase 9 — Final Review
+
+**User:** yes
+
+**Assistant:** Closed out the project with a full quality pass, a real `README.md`,
+and one last end-to-end verification.
+
+**Codebase review**: read through the full file tree (backend layers, frontend
+components/hooks/services, Prisma schema, error codes, seed data) to write accurate
+documentation rather than guessing. In the process found and fixed one leftover
+inconsistency: `backend/.env.example` had `DATABASE_URL` pointing at the Docker
+Compose-internal hostname (`mysql:3306`), which would fail to resolve if a developer
+copied it for native (non-Docker) local development as the README instructs — fixed
+it to default to `localhost:3306` (matching `config.ts`'s own fallback) with a
+comment explaining Docker Compose overrides it automatically. Grepped for
+`TODO`/`FIXME`/stray `console.log` — the only matches are intentional (seed script
+progress messages, the request-logger middleware, and the server startup message).
+
+**README.md**: replaced the Phase-1 placeholder with a complete, accurate README
+covering the problem statement, architecture diagram, tech stack, full project
+structure, two setup paths (Docker Compose and native, including the MySQL
+port-conflict caveat discovered in Phase 8), the seeded demo data as a table, the
+database schema, a plain-English explanation of the interval-based business-hours
+algorithm (matching what the code actually does — not a generic description), the
+full API reference with request/response examples and error codes, a summary of
+both frontend screens, testing instructions, and a "Design Decisions & Trade-offs"
+section explaining the *why* behind the one-schedule-per-agent constraint, the
+full-replace-not-diff approach to updating schedule days, and why Luxon lives only
+on the backend.
+
+**Final verification**: re-ran everything one last time from a clean slate —
+backend lint, build, and full test suite (60/60 passing), frontend lint, build, and
+full test suite (12/12 passing), and a workspace-wide linter diagnostics check
+(zero errors). Confirmed `git status` shows only the intended documentation/config
+changes for this phase, with no stray or half-finished edits left behind.
+
+This closes out all 9 phases: a working modular-monolith full-stack application with
+a framework-free, thoroughly-tested business-hours engine at its core, two complete
+React screens wired to a validated REST API, a one-command Docker Compose setup, 72
+automated tests across both stacks, and documentation (this file plus `README.md`)
+covering both *what* was built and *why* each significant decision was made.
