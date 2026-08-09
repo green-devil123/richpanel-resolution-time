@@ -202,6 +202,12 @@ conversion, DST spring-forward/fall-back, zero-business-time tickets, and invali
 
 ## API Reference
 
+> **Interactive docs:** the backend serves a full OpenAPI 3.0 spec via Swagger UI at
+> [http://localhost:3000/api-docs](http://localhost:3000/api-docs) (raw JSON at
+> `/api-docs.json`, e.g. for importing into Postman/Insomnia) whenever it's running —
+> every endpoint below, its request/response schemas, and every error code are
+> documented there, defined in `backend/src/config/swagger.ts`.
+
 All responses are JSON, wrapped as:
 
 ```jsonc
