@@ -412,4 +412,47 @@ from the Vite dev origin (`http://localhost:5173`).
 
 ---
 
+## Phase 6 — React Resolution Time Report Screen
+
+**User:** yes
+
+**Assistant:** Built the `/reports` screen on top of the same patterns established in
+Phase 5.
+
+**Utilities**: `utils/dateTimeInput.ts` — `datetimeLocalToIso()` converts a native
+`<input type="datetime-local">` value (browser-local wall-clock time, no timezone
+info) into a full ISO 8601 string via `new Date(value).toISOString()`, satisfying the
+backend's ISO 8601 + Luxon `DateTime.fromISO` validation without needing a date
+library on the frontend; `formatIsoForDisplay()` renders an ISO timestamp back in the
+viewer's local timezone for the results header.
+
+**Hook**: `useResolutionReport.ts` — a `useMutation` wrapping
+`POST /api/reports/resolution-time`, consistent with how the schedule mutations are
+modeled, since a report calculation is a triggered action rather than cached list data.
+
+**Components**: `ReportResultsTable` — renders the echoed start/end range (in local
+time) plus a per-agent table of Agent / Schedule / Business Hours (formatted as
+"19h 30m" via `formatMinutesAsDuration`) / raw Business Minutes.
+
+**Page** (`ResolutionTimeReportPage`): a form with two `datetime-local` inputs and a
+Calculate button. Client-side validation requires both fields and enforces
+`end > start` before calling the API (mirroring the backend's own `INVALID_DATE_RANGE`
+check, so the user gets instant feedback for the common case). Handles loading
+(spinner on the button), error (banner via `getApiErrorMessage`), and empty-results
+(agents exist but none have an assigned schedule) states.
+
+**Tests** (`ResolutionTimeReportPage.test.tsx`): 5 new RTL tests — missing-fields
+validation, end-before-start validation, successful calculation rendering the table
+with correctly formatted durations, the empty-results state, and the API-error state.
+
+Ran `npm run build`, `npm run lint`, `npm test`: all clean, 12/12 frontend tests
+passing (7 from Phase 5 + 5 new). Started the backend dev server and posted a real
+multi-day request to `/api/reports/resolution-time`, confirming the live response
+shape (`{ startTime, endTime, results: [{ agentId, agentName, scheduleName,
+businessMinutes, businessHours }] }`) matches the frontend's `ResolutionReport` type
+exactly, and that the computed hours for all four seeded agents were internally
+consistent with their configured schedules.
+
+---
+
 *(Further conversations are appended below as subsequent phases are completed.)*
