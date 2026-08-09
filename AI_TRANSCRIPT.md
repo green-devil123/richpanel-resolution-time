@@ -510,4 +510,62 @@ a code defect.
 
 ---
 
+## Phase 8 — Docker Compose Full-Stack Run
+
+**User:** yes
+
+**Assistant:** Brought up the entire stack (MySQL + backend + frontend) purely
+through Docker, rather than the local dev servers used in every prior phase, and
+found (and fixed, in collaboration with the user editing files live) a real
+container-only bug in the process — exactly the kind of thing this phase exists to
+catch.
+
+**Environment note**: this sandbox's host machine already runs its own MySQL server
+on `127.0.0.1:3306` (used for local dev in Phases 2–7), so binding the `mysql`
+service's `3306:3306` host port failed with "address already in use". This is an
+artifact of this specific dev sandbox, not a defect in `docker-compose.yml` — a
+clean machine (like a reviewer's) won't have this conflict. Verified by temporarily
+remapping the host-side port to `3307:3306` for local testing only, then reverting
+`docker-compose.yml` back to the standard `3306:3306` once verification was done (a
+`docker-compose.override.yml` approach was tried first, but Compose v1.29's file
+merging *appends* to array-type keys like `ports` rather than replacing them, so it
+had to be a direct temporary edit instead).
+
+**Bug found**: `docker-compose up --build` succeeded for both images, but the
+backend container crash-looped with `Error: Cannot find module '/app/dist/server.js'`.
+Root cause: `tsconfig.build.json` compiles both `src/**/*.ts` and `prisma/seed.ts`
+with `rootDir: "."`, so TypeScript mirrors the source layout into `dist/src/*.js`
+and `dist/prisma/seed.js` — the compiled entry point is `dist/src/server.js`, not
+`dist/server.js`. The backend's own `package.json` `start` script already had this
+right (`node dist/src/server.js`), but the Dockerfile's `CMD` had it hardcoded
+wrong. While diagnosing this, the user independently fixed the Dockerfile
+themselves (adding `RUN apk add --no-cache openssl`, since Prisma's query engine on
+`node:20-alpine` warns about missing OpenSSL detection, and correcting the `CMD` to
+`node dist/src/server.js`) — confirmed both fixes were correct and sufficient by
+rebuilding and observing a clean container start.
+
+**Verification performed** (all through the containers, not local processes):
+- `docker logs richpanel-backend` — clean migration deploy, seed run, and
+  `Richpanel backend listening on port 3000 (production)`.
+- `GET /api/health`, `GET /api/schedules`, `GET /api/agents`, and
+  `POST /api/reports/resolution-time` against the dockerized backend — all correct,
+  and the report numbers for the fresh seeded data (45h/45h/40h/40h) matched the
+  same manual calculation from Phases 4 and 7 exactly.
+- Confirmed the dockerized frontend serves on port 5173, has
+  `VITE_API_URL=http://localhost:3000/api` correctly injected as a runtime env var
+  (the frontend Dockerfile runs `vite dev`, which re-reads `process.env` on every
+  container start rather than baking the value in at a build step), and that CORS
+  headers are present on cross-origin responses to it.
+- Also noticed the user had independently modernized the backend's tooling in
+  parallel (migrating ESLint from the legacy `.eslintrc.json` to a flat
+  `eslint.config.mjs` using `typescript-eslint` v8, swapping `ts-node-dev` for
+  `tsx` as the dev-mode watcher, and bumping `jest`/`@types/jest` to v30) — reran
+  `npm install`, `npm run lint`, `npm run build`, and `npm test` against the new
+  dependency set and confirmed everything (60/60 tests) still passes cleanly.
+- Removed the stray one-off container and temporary override file created during
+  diagnosis, and confirmed `docker-compose config` validates cleanly and no
+  `richpanel-*` containers are left running.
+
+---
+
 *(Further conversations are appended below as subsequent phases are completed.)*

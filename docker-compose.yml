@@ -1,37 +1,19 @@
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: richpanel-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: richpanel
-      MYSQL_ROOT_PASSWORD: password
-    ports:
-      - '3306:3306'
-    volumes:
-      - mysql-data:/var/lib/mysql
-    healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-uroot', '-ppassword']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-
+  # MySQL runs natively on the host (not in Docker), bound to 127.0.0.1 only.
+  # The backend uses host networking so it can reach it via true loopback
+  # (bridge-network tricks like host.docker.internal won't work since MySQL
+  # refuses connections from anything but 127.0.0.1).
   backend:
     build:
       context: ./backend
     container_name: richpanel-backend
     restart: unless-stopped
-    depends_on:
-      mysql:
-        condition: service_healthy
+    network_mode: host
     environment:
       PORT: 3000
-      DATABASE_URL: mysql://root:password@mysql:3306/richpanel
+      DATABASE_URL: mysql://root:password@127.0.0.1:3306/richpanel
       FRONTEND_URL: http://localhost:5173
       NODE_ENV: production
-    ports:
-      - '3000:3000'
 
   frontend:
     build:
@@ -44,6 +26,3 @@ services:
       VITE_API_URL: http://localhost:3000/api
     ports:
       - '5173:5173'
-
-volumes:
-  mysql-data:
