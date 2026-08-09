@@ -345,4 +345,71 @@ calculation exactly.
 
 ---
 
+## Phase 5 — React Schedule Configuration Screen
+
+**User:** yes
+
+**Assistant:** Built the `/schedules` screen end-to-end on top of the Phase 1 scaffolding
+(React Router, React Query, Tailwind, Axios client already wired).
+
+**Types & services** (`src/types/`, `src/services/`): `Schedule`, `ScheduleDay`,
+`Agent`, `ApiSuccess`/`ApiErrorBody` typed exactly against the backend DTOs from
+Phase 4; `schedulesApi.ts` / `agentsApi.ts` / `reportsApi.ts` thin wrappers around the
+shared Axios `apiClient`; `utils/apiError.ts` to unwrap the backend's
+`{ success:false, error:{ code, message } }` shape into a display string regardless of
+error source (validation, not-found, network).
+
+**React Query hooks** (`src/hooks/`): `useSchedules`/`useAgents` for reads,
+`useCreateSchedule`/`useUpdateSchedule`/`useDeleteSchedule`/`useAssignAgentSchedule`
+mutations that invalidate both the `schedules` and `agents` query keys on success (since
+assignment mutates both sides of the relationship).
+
+**Components** (`src/components/schedule/`, `src/components/common/`):
+- `ScheduleList` — table view with a computed, purely-presentational working-hours
+  summary (`utils/scheduleSummary.ts` groups consecutive days sharing the same hours,
+  e.g. "Mon-Fri 09:00-18:00, Sat-Sun OFF" — no business-hours math, just formatting).
+- `ScheduleForm` — single form for both create and edit: name, timezone (free-text
+  input with a `<datalist>` of common IANA zones for convenience, but any valid zone
+  is accepted since the backend is the source of truth for validation), 7 day rows
+  (`ScheduleDayRow`, Monday-first display order via `DISPLAY_DAY_ORDER` while the
+  backend's 0=Sunday convention is preserved underneath), and an agent-assignment
+  checklist. Because the data model is one-active-schedule-per-agent, checking an
+  agent already assigned elsewhere shows an inline warning that saving will move them.
+  On submit: creates/updates the schedule first, then diffs the previously-assigned
+  agent set against the newly-selected set and fires the minimal set of
+  assign/unassign calls in parallel.
+- `DeleteScheduleDialog` — confirmation modal showing the affected agent count before
+  calling the delete mutation.
+- Common primitives: `Button` (with loading spinner), `FormField`, `ErrorBanner`,
+  `SuccessBanner`, `Spinner`, `EmptyState`, `Modal`.
+
+**Page** (`ScheduleConfigurationPage`): local view-state machine (`list` / `create` /
+`edit`) instead of nested routes, since the spec only requires a single `/schedules`
+route; shows a transient success banner (auto-dismissing) after create/update/delete,
+an error banner on query failure, and an empty state with a call-to-action when no
+schedules exist yet.
+
+**Tests** (`ScheduleConfigurationPage.test.tsx`, Vitest + React Testing Library +
+`@tanstack/react-query`): mocks `schedulesApi`/`agentsApi` at the module level and
+covers the empty state, list rendering (including the working-days summary and
+assigned-agent names), the full create flow (form fill → submit → mutation called
+with the right payload → success banner), client-side validation (empty name blocks
+submit), and the delete-confirmation flow.
+
+Along the way, fixed a pre-existing gap in the Vitest setup: because the test config
+runs without global test APIs injected, React Testing Library's automatic
+`afterEach(cleanup)` registration never fired, so multiple tests in the same file were
+stacking un-unmounted DOM trees from prior tests (causing "multiple elements found"
+failures). Added an explicit `afterEach(cleanup)` to `src/test/setup.ts` — a general
+fix that will also protect every future component test file, not just this one.
+
+Ran `npm run build`, `npm run lint`, and `npm test`: all clean, 7/7 new tests passing.
+Started both the backend (`npm run dev`) and frontend (`npm run dev`) dev servers and
+verified end-to-end: fetched the live seeded `/api/agents` and `/api/schedules`
+responses and confirmed their shape matches the frontend types exactly, and confirmed
+the backend's CORS headers (`Access-Control-Allow-Origin`) correctly allow requests
+from the Vite dev origin (`http://localhost:5173`).
+
+---
+
 *(Further conversations are appended below as subsequent phases are completed.)*
