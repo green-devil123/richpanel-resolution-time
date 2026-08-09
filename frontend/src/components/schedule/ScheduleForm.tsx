@@ -5,9 +5,13 @@ import type { Schedule, ScheduleDayPayload } from '../../types/schedule';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { createDefaultDays, DISPLAY_DAY_ORDER } from '../../utils/dayOfWeek';
 import { COMMON_TIMEZONES } from '../../utils/timezones';
-import { Button } from '../common/Button';
-import { ErrorBanner } from '../common/ErrorBanner';
-import { FormField } from '../common/FormField';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import { InlineAlert } from '../ui/ErrorState';
+import { FormField } from '../ui/FormField';
+import { Input } from '../ui/Input';
+import { Skeleton } from '../ui/Skeleton';
 import { ScheduleDayRow } from './ScheduleDayRow';
 
 interface ScheduleFormProps {
@@ -109,99 +113,119 @@ export function ScheduleForm({ schedule, onSuccess, onCancel }: ScheduleFormProp
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6 rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-lg font-semibold text-slate-900">
-        {isEditing ? 'Edit Schedule' : 'New Schedule'}
-      </h2>
+    <Card>
+      <form onSubmit={handleSubmit} className="flex flex-col">
+        <CardHeader title={isEditing ? 'Edit Schedule' : 'New Schedule'} />
 
-      {submitError && <ErrorBanner message={submitError} />}
+        <CardBody className="flex flex-col gap-6">
+          {submitError && <InlineAlert message={submitError} />}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <FormField label="Schedule Name" htmlFor="schedule-name" error={fieldErrors.name}>
-          <input
-            id="schedule-name"
-            type="text"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. India Support"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-        </FormField>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Schedule Name" htmlFor="schedule-name" error={fieldErrors.name}>
+              <Input
+                id="schedule-name"
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="e.g. India Support"
+                invalid={Boolean(fieldErrors.name)}
+                disabled={isSaving}
+              />
+            </FormField>
 
-        <FormField label="Timezone" htmlFor="schedule-timezone" error={fieldErrors.timezone}>
-          <input
-            id="schedule-timezone"
-            list="timezone-options"
-            type="text"
-            value={timezone}
-            onChange={(event) => setTimezone(event.target.value)}
-            placeholder="e.g. Asia/Kolkata"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          />
-          <datalist id="timezone-options">
-            {COMMON_TIMEZONES.map((tz) => (
-              <option key={tz} value={tz} />
-            ))}
-          </datalist>
-        </FormField>
-      </div>
-
-      <div>
-        <h3 className="text-sm font-semibold text-slate-700">Working Hours</h3>
-        <div className="mt-2 divide-y divide-slate-100">
-          {DISPLAY_DAY_ORDER.map((dayOfWeek) => {
-            const day = days.find((d) => d.dayOfWeek === dayOfWeek);
-            if (!day) return null;
-            return (
-              <ScheduleDayRow key={dayOfWeek} day={day} onChange={(next) => updateDay(dayOfWeek, next)} />
-            );
-          })}
-        </div>
-      </div>
-
-      <div>
-        <h3 className="text-sm font-semibold text-slate-700">Agent Assignment</h3>
-        {agentsLoading ? (
-          <p className="mt-2 text-sm text-slate-500">Loading agents...</p>
-        ) : agents.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">No agents exist yet.</p>
-        ) : (
-          <div className="mt-2 flex flex-col gap-2">
-            {agents.map((agent) => {
-              const assignedElsewhere =
-                agent.schedule && agent.schedule.id !== schedule?.id ? agent.schedule.name : null;
-              return (
-                <label key={agent.id} className="flex items-center gap-2 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={selectedAgentIds.has(agent.id)}
-                    onChange={() => toggleAgent(agent.id)}
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>
-                    {agent.name}{' '}
-                    <span className="text-slate-400">({agent.email})</span>
-                    {assignedElsewhere && (
-                      <span className="ml-2 text-xs text-amber-600">
-                        currently on &quot;{assignedElsewhere}&quot; — checking will move them here
-                      </span>
-                    )}
-                  </span>
-                </label>
-              );
-            })}
+            <FormField label="Timezone" htmlFor="schedule-timezone" error={fieldErrors.timezone}>
+              <Input
+                id="schedule-timezone"
+                list="timezone-options"
+                type="text"
+                value={timezone}
+                onChange={(event) => setTimezone(event.target.value)}
+                placeholder="e.g. Asia/Kolkata"
+                invalid={Boolean(fieldErrors.timezone)}
+                disabled={isSaving}
+              />
+              <datalist id="timezone-options">
+                {COMMON_TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz} />
+                ))}
+              </datalist>
+            </FormField>
           </div>
-        )}
-      </div>
 
-      <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-        <Button type="button" variant="secondary" onClick={onCancel} disabled={isSaving}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" loading={isSaving}>
-          Save
-        </Button>
-      </div>
-    </form>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Working Hours</h3>
+            <p className="mt-0.5 text-sm text-slate-500">Set the hours worked for each day of the week.</p>
+            <div className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-100 px-3">
+              {DISPLAY_DAY_ORDER.map((dayOfWeek) => {
+                const day = days.find((d) => d.dayOfWeek === dayOfWeek);
+                if (!day) return null;
+                return (
+                  <ScheduleDayRow key={dayOfWeek} day={day} onChange={(next) => updateDay(dayOfWeek, next)} />
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Agent Assignment</h3>
+            <p className="mt-0.5 text-sm text-slate-500">Choose which agents follow this schedule.</p>
+
+            {agentsLoading ? (
+              <div className="mt-3 flex flex-col gap-2">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <Skeleton key={index} className="h-11 w-full" />
+                ))}
+              </div>
+            ) : agents.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">No agents exist yet.</p>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                {agents.map((agent) => {
+                  const assignedElsewhere =
+                    agent.schedule && agent.schedule.id !== schedule?.id ? agent.schedule.name : null;
+                  const checked = selectedAgentIds.has(agent.id);
+                  return (
+                    <label
+                      key={agent.id}
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors duration-150 ${
+                        checked ? 'border-indigo-200 bg-indigo-50/60' : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAgent(agent.id)}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/40"
+                      />
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-600">
+                        {agent.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-slate-900">{agent.name}</span>
+                        <span className="block truncate text-xs text-slate-400">{agent.email}</span>
+                      </span>
+                      {assignedElsewhere && (
+                        <Badge variant="warning" className="shrink-0">
+                          on &quot;{assignedElsewhere}&quot;
+                        </Badge>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </CardBody>
+
+        <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-4">
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" loading={isSaving}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

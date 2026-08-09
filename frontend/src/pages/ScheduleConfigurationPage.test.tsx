@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Agent } from '../types/agent';
 import type { Schedule } from '../types/schedule';
+import { ToastProvider } from '../components/ui/Toast';
 import { ScheduleConfigurationPage } from './ScheduleConfigurationPage';
 
 vi.mock('../services/schedulesApi');
@@ -63,7 +64,9 @@ function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ScheduleConfigurationPage />
+      <ToastProvider>
+        <ScheduleConfigurationPage />
+      </ToastProvider>
     </QueryClientProvider>
   );
 }
@@ -85,9 +88,10 @@ describe('ScheduleConfigurationPage', () => {
     mockedFetchSchedules.mockResolvedValue([sampleSchedule]);
     renderPage();
 
-    expect(await screen.findByText('India Support')).toBeInTheDocument();
-    expect(screen.getByText('Asia/Kolkata')).toBeInTheDocument();
-    expect(screen.getByText(/Mon-Fri 09:00-18:00/)).toBeInTheDocument();
+    const row = (await screen.findByText('India Support')).closest('tr');
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText('Asia/Kolkata')).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText(/Mon-Fri 09:00-18:00/)).toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
   });
 
@@ -98,7 +102,7 @@ describe('ScheduleConfigurationPage', () => {
 
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: '+ New Schedule' }));
+    await user.click(await screen.findByRole('button', { name: 'New Schedule' }));
 
     await user.type(screen.getByLabelText('Schedule Name'), 'US Support');
     const timezoneInput = screen.getByLabelText('Timezone');
@@ -119,7 +123,7 @@ describe('ScheduleConfigurationPage', () => {
     mockedFetchSchedules.mockResolvedValue([]);
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: '+ New Schedule' }));
+    await user.click(await screen.findByRole('button', { name: 'New Schedule' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Schedule name is required')).toBeInTheDocument();

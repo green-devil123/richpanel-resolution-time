@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
+import { Calculator } from 'lucide-react';
 import { ReportResultsTable } from '../components/report/ReportResultsTable';
-import { Button } from '../components/common/Button';
-import { EmptyState } from '../components/common/EmptyState';
-import { ErrorBanner } from '../components/common/ErrorBanner';
-import { FormField } from '../components/common/FormField';
+import { Button } from '../components/ui/Button';
+import { Card, CardBody } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { InlineAlert } from '../components/ui/ErrorState';
+import { FormField } from '../components/ui/FormField';
+import { Input } from '../components/ui/Input';
 import { useCalculateResolutionTime } from '../hooks/useResolutionReport';
 import { datetimeLocalToIso } from '../utils/dateTimeInput';
 import { getApiErrorMessage } from '../utils/apiError';
@@ -47,43 +50,52 @@ export function ResolutionTimeReportPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Resolution Time Report</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Resolution Time Report</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-500">
           Calculate the actual business hours each agent spent on a ticket between its open and
           close time, based on their assigned working schedule — not raw wall-clock duration.
         </p>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-6 sm:flex-row sm:items-end"
-      >
-        <FormField label="Ticket Start Time" htmlFor="report-start-time" error={fieldErrors.startTime}>
-          <input
-            id="report-start-time"
-            type="datetime-local"
-            value={startTime}
-            onChange={(event) => setStartTime(event.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm sm:w-56"
-          />
-        </FormField>
+      <Card>
+        <CardBody>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4 sm:flex-row sm:items-end sm:flex-wrap">
+            <FormField label="Ticket Start Time" htmlFor="report-start-time" error={fieldErrors.startTime}>
+              <Input
+                id="report-start-time"
+                type="datetime-local"
+                value={startTime}
+                onChange={(event) => setStartTime(event.target.value)}
+                invalid={Boolean(fieldErrors.startTime)}
+                disabled={mutation.isPending}
+                className="sm:w-56"
+              />
+            </FormField>
 
-        <FormField label="Ticket End Time" htmlFor="report-end-time" error={fieldErrors.endTime}>
-          <input
-            id="report-end-time"
-            type="datetime-local"
-            value={endTime}
-            onChange={(event) => setEndTime(event.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm sm:w-56"
-          />
-        </FormField>
+            <FormField label="Ticket End Time" htmlFor="report-end-time" error={fieldErrors.endTime}>
+              <Input
+                id="report-end-time"
+                type="datetime-local"
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
+                invalid={Boolean(fieldErrors.endTime)}
+                disabled={mutation.isPending}
+                className="sm:w-56"
+              />
+            </FormField>
 
-        <Button type="submit" loading={mutation.isPending}>
-          Calculate
-        </Button>
-      </form>
+            <Button
+              type="submit"
+              loading={mutation.isPending}
+              icon={<Calculator className="h-4 w-4" aria-hidden="true" />}
+            >
+              Calculate
+            </Button>
+          </form>
+        </CardBody>
+      </Card>
 
-      {mutation.isError && <ErrorBanner message={getApiErrorMessage(mutation.error)} />}
+      {mutation.isError && <InlineAlert message={getApiErrorMessage(mutation.error)} />}
 
       {mutation.isSuccess &&
         (mutation.data.results.length === 0 ? (
