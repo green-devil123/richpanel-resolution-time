@@ -1,6 +1,7 @@
 export { Button, iconButtonClasses } from './Button';
 export { Input } from './Input';
 export { Select } from './Select';
+export { Combobox } from './Combobox';
 export { Badge } from './Badge';
 export { Card, CardHeader, CardBody } from './Card';
 export { Modal } from './Modal';

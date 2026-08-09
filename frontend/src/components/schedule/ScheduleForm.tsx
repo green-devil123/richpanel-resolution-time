@@ -8,6 +8,7 @@ import { COMMON_TIMEZONES } from '../../utils/timezones';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Combobox } from '../ui/Combobox';
 import { InlineAlert } from '../ui/ErrorState';
 import { FormField } from '../ui/FormField';
 import { Input } from '../ui/Input';
@@ -133,22 +134,21 @@ export function ScheduleForm({ schedule, onSuccess, onCancel }: ScheduleFormProp
               />
             </FormField>
 
-            <FormField label="Timezone" htmlFor="schedule-timezone" error={fieldErrors.timezone}>
-              <Input
+            <FormField
+              label="Timezone"
+              htmlFor="schedule-timezone"
+              error={fieldErrors.timezone}
+              hint={!fieldErrors.timezone ? 'Any IANA timezone is accepted, e.g. Asia/Kolkata' : undefined}
+            >
+              <Combobox
                 id="schedule-timezone"
-                list="timezone-options"
-                type="text"
                 value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
+                onChange={setTimezone}
+                options={COMMON_TIMEZONES}
                 placeholder="e.g. Asia/Kolkata"
                 invalid={Boolean(fieldErrors.timezone)}
                 disabled={isSaving}
               />
-              <datalist id="timezone-options">
-                {COMMON_TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz} />
-                ))}
-              </datalist>
             </FormField>
           </div>
 
