@@ -1,5 +1,5 @@
-import { Prisma } from '@prisma/client';
 import type { NextFunction, Request, Response } from 'express';
+import { QueryFailedError } from 'typeorm';
 import { AppError } from '../utils/AppError';
 
 interface ErrorResponseBody {
@@ -11,21 +11,28 @@ interface ErrorResponseBody {
   };
 }
 
+// MySQL error codes as surfaced by the mysql2 driver (TypeORM's `QueryFailedError` copies the
+// driver error's own properties, including `code`, onto itself — see `driverError` below).
+const MYSQL_DUPLICATE_ENTRY = 'ER_DUP_ENTRY';
+const MYSQL_FK_NO_REFERENCED_ROW = 'ER_NO_REFERENCED_ROW_2';
+const MYSQL_FK_ROW_IS_REFERENCED = 'ER_ROW_IS_REFERENCED_2';
+
 /**
- * Translates known Prisma error codes into a safe, user-facing AppError so a raw database
- * error (table/column names, SQL, etc.) never reaches the client. Falls back to `null` for
- * anything not explicitly handled here, which the generic 500 branch below covers.
+ * Translates known MySQL error codes (surfaced through TypeORM's `QueryFailedError`) into a
+ * safe, user-facing AppError so a raw database error (table/column names, SQL, etc.) never
+ * reaches the client. Falls back to `null` for anything not explicitly handled here, which the
+ * generic 500 branch below covers.
  */
-function fromPrismaError(err: unknown): AppError | null {
-  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) {
+function fromDatabaseError(err: unknown): AppError | null {
+  if (!(err instanceof QueryFailedError)) {
     return null;
   }
-  switch (err.code) {
-    case 'P2002':
+  const code = (err.driverError as { code?: string } | undefined)?.code;
+  switch (code) {
+    case MYSQL_DUPLICATE_ENTRY:
       return new AppError('CONFLICT', 'A record with the same unique value already exists', 409);
-    case 'P2025':
-      return new AppError('NOT_FOUND', 'The requested record was not found', 404);
-    case 'P2003':
+    case MYSQL_FK_NO_REFERENCED_ROW:
+    case MYSQL_FK_ROW_IS_REFERENCED:
       return new AppError('VALIDATION_ERROR', 'The referenced record does not exist', 400);
     default:
       return null;
@@ -33,7 +40,7 @@ function fromPrismaError(err: unknown): AppError | null {
 }
 
 // Centralized Express error handler. Never leaks raw database/internal errors
-// to the client — only AppError instances (including Prisma errors translated above)
+// to the client — only AppError instances (including database errors translated above)
 // expose their message/code directly.
 export function errorHandler(
   err: unknown,
@@ -41,7 +48,7 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
-  const appError = err instanceof AppError ? err : fromPrismaError(err);
+  const appError = err instanceof AppError ? err : fromDatabaseError(err);
 
   if (appError) {
     const body: ErrorResponseBody = {

@@ -2,7 +2,7 @@
   "name": "richpanel-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Richpanel resolution-time backend (Express + TypeScript + Prisma)",
+  "description": "Richpanel resolution-time backend (Express + TypeScript + TypeORM)",
   "main": "dist/src/app.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -12,23 +12,23 @@
     "lint:fix": "eslint \"src/**/*.ts\" \"tests/**/*.ts\" --fix",
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
-    "test:migrate": "dotenv -e .env.test -- npx prisma migrate deploy",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:seed": "prisma db seed",
-    "prisma:studio": "prisma studio"
-  },
-  "prisma": {
-    "seed": "ts-node prisma/seed.ts"
+    "test:migrate": "dotenv -e .env.test -- npm run migration:run",
+    "seed": "tsx src/scripts/seed.ts",
+    "typeorm": "typeorm-ts-node-commonjs",
+    "migration:run": "npm run typeorm -- migration:run -d src/config/dataSource.ts",
+    "migration:revert": "npm run typeorm -- migration:revert -d src/config/dataSource.ts",
+    "migration:generate": "npm run typeorm -- migration:generate -d src/config/dataSource.ts",
+    "migration:create": "typeorm-ts-node-commonjs migration:create"
   },
   "dependencies": {
-    "@prisma/client": "^5.20.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "luxon": "^3.5.0",
-    "swagger-ui-express": "^5.0.1"
+    "mysql2": "^3.11.3",
+    "reflect-metadata": "^0.2.2",
+    "swagger-ui-express": "^5.0.1",
+    "typeorm": "^0.3.20"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
@@ -42,7 +42,6 @@
     "dotenv-cli": "^11.0.0",
     "eslint": "^9.17.0",
     "jest": "^30.4.2",
-    "prisma": "^5.20.0",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",
     "ts-node": "^10.9.2",

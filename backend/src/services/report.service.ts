@@ -1,5 +1,6 @@
 import { calculateBusinessTime } from '../domain/business-hours';
 import type { ScheduleDefinition } from '../domain/business-hours';
+import type { ScheduleDay } from '../entities/ScheduleDay';
 import { agentRepository } from '../repositories/agent.repository';
 import type { ResolutionReportDto, ResolutionReportResultDto } from '../types/dto';
 import { AppError } from '../utils/AppError';
@@ -9,7 +10,7 @@ export const reportService = {
   async calculateResolutionTime(body: unknown): Promise<ResolutionReportDto> {
     const { startTime, endTime } = validateResolutionReportInput(body);
 
-    // Single query loads every agent with its assigned schedule + working days via Prisma
+    // Single query loads every agent with its assigned schedule + working days via TypeORM
     // relations — no N+1 querying regardless of how many agents exist.
     const agents = await agentRepository.findAllWithSchedules();
 
@@ -25,7 +26,7 @@ export const reportService = {
       const schedule = assignment.schedule;
       const scheduleDefinition: ScheduleDefinition = {
         timezone: schedule.timezone,
-        days: schedule.days.map((day) => ({
+        days: schedule.days.map((day: ScheduleDay) => ({
           dayOfWeek: day.dayOfWeek,
           startTime: day.startTime,
           endTime: day.endTime,

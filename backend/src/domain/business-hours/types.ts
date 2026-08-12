@@ -1,6 +1,6 @@
 // Pure domain types for the business-hours calculation engine.
-// This module has ZERO dependency on Express or Prisma — it operates only on these
-// plain data shapes so it can be unit-tested in complete isolation.
+// This module has ZERO dependency on Express or the database layer — it operates only on
+// these plain data shapes so it can be unit-tested in complete isolation.
 
 /**
  * A single day's working-hours configuration.

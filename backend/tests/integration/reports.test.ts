@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { createApp } from '../../src/app';
-import { prisma, resetDatabase } from '../helpers/db';
+import { closeDataSource, resetDatabase } from '../helpers/db';
 
 const app = createApp();
 
@@ -10,7 +10,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await resetDatabase();
-  await prisma.$disconnect();
+  await closeDataSource();
 });
 
 function standardDays() {
