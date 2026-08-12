@@ -40,7 +40,7 @@ run, test, and reason about for this problem size.
 Browser (React SPA)
       │  HTTPS / JSON (Axios)
       ▼
-Express API  ── routes → controllers → services → repositories ──▶ Prisma ──▶ MySQL
+Express API  ── routes → controllers → services → repositories ──▶ TypeORM ──▶ MySQL
                                             │
                                             └──▶ business-hours domain engine
                                                  (pure functions, zero framework
@@ -48,7 +48,7 @@ Express API  ── routes → controllers → services → repositories ──�
 ```
 
 The **business-hours engine** (`backend/src/domain/business-hours/`) is the most
-important piece of this codebase. It is intentionally isolated from Express and Prisma —
+important piece of this codebase. It is intentionally isolated from Express and the ORM —
 it only knows about plain TypeScript types and Luxon — so it can be unit tested in
 complete isolation and is trivially reusable if the transport or persistence layer ever
 changes.
@@ -59,7 +59,7 @@ changes.
 |---|---|
 | Frontend | React 19, TypeScript, Vite, React Router, TanStack React Query, Tailwind CSS |
 | Backend | Node.js, Express, TypeScript |
-| Database | MySQL 8, Prisma ORM |
+| Database | MySQL 8, TypeORM |
 | Date/Time | Luxon (all timezone/DST handling — no manual UTC-offset math anywhere) |
 | Testing | Jest + Supertest (backend), Vitest + React Testing Library (frontend) |
 | Local dev | Docker, Docker Compose |
@@ -68,14 +68,16 @@ changes.
 
 ```
 backend/
-  prisma/               Schema, migrations, seed script
   src/
+    entities/             TypeORM entities (Agent, Schedule, ScheduleDay, AgentSchedule)
+    migrations/           Version-controlled schema migrations
+    scripts/               Seed script (tsx-runnable)
     domain/business-hours/  Pure business-hours calculation engine (framework-free)
     routes/ · controllers/ · services/ · repositories/   Layered request pipeline
     validation/          Request body validation for every endpoint
     middleware/          Centralized error handling + request logging
     types/               API response DTOs
-    config/              Env var loading, Prisma client singleton
+    config/              Env var loading, TypeORM DataSource singleton
   tests/
     domain/              Unit tests for the business-hours engine
     integration/         Supertest end-to-end API tests
@@ -130,8 +132,8 @@ mysql -u root -p -e "CREATE DATABASE richpanel;"
 cd backend
 cp .env.example .env        # defaults to localhost:3306 — edit if your MySQL differs
 npm install
-npm run prisma:migrate:deploy   # applies the schema
-npm run prisma:seed             # loads demo agents/schedules
+npm run migration:run          # applies the schema (fresh/empty database only)
+npm run seed                   # loads demo agents/schedules
 npm run dev                     # starts on http://localhost:3000
 
 # 3. Frontend (in a second terminal)
@@ -143,7 +145,7 @@ npm run dev                     # starts on http://localhost:5173
 
 ## Seeded Demo Data
 
-The seed script (`backend/prisma/seed.ts`) is idempotent — safe to re-run — and creates:
+The seed script (`backend/src/scripts/seed.ts`) is idempotent — safe to re-run — and creates:
 
 | Schedule | Timezone | Working Hours | Agents |
 |---|---|---|---|
@@ -194,7 +196,7 @@ timezone first (`DateTime#setZone`), so "what day is it, and was the agent worki
 always answered correctly relative to the agent's own clock — including on the exact day
 a DST transition occurs.
 
-This function has zero dependency on Express or Prisma — it takes plain data in and
+This function has zero dependency on Express or the ORM — it takes plain data in and
 returns plain data out, so `backend/tests/domain/business-hours.test.ts` unit-tests it
 directly, covering same-day/before/after/boundary cases, weekends, multi-day tickets,
 overnight shifts (including the "don't double count into the next day" case), timezone
@@ -274,7 +276,7 @@ before anything is queried.
 `VALIDATION_ERROR`, `INVALID_DATE_RANGE`, `AGENT_NOT_FOUND`, `SCHEDULE_NOT_FOUND`,
 `DUPLICATE_EMAIL`, `DUPLICATE_DAY`, `CONFLICT`, `INTERNAL_ERROR` — see
 `backend/src/utils/AppError.ts` and `backend/src/middleware/errorHandler.ts` (which also
-translates raw Prisma errors like unique-constraint violations into this same shape, so
+translates raw database errors like unique-constraint violations into this same shape, so
 the API never leaks a database error to the client).
 
 ## Frontend Screens
@@ -314,15 +316,19 @@ run.
 - **Interval-based calculation, not minute-iteration.** Scales with days spanned, not
   ticket duration — a ticket open for a year costs the same as one open for a day, given
   the same schedule complexity.
-- **The domain layer never imports Express or Prisma.** `ScheduleDefinition` is a plain
-  object; the service layer is the only place that maps a Prisma query result into it.
-  This keeps the hardest logic in the codebase trivially unit-testable and reusable.
+- **The domain layer never imports Express or the ORM.** `ScheduleDefinition` is a plain
+  object; the service layer is the only place that maps a query result into it. This keeps
+  the hardest logic in the codebase trivially unit-testable and reusable, independent of
+  whatever persistence layer sits behind the repositories.
 - **One active schedule per agent**, enforced with a unique constraint on
   `AgentSchedule.agentId` — matches the assignment's stated behavior and keeps resolution
   time calculation unambiguous (no "which schedule wins" question).
-- **`schedule_days` are fully replaced (not diffed) on update**, inside a single Prisma
+- **`schedule_days` are fully replaced (not diffed) on update**, inside a single database
   transaction — simpler and less error-prone than trying to diff 7 rows, and the atomicity
   guarantee means a client never sees a schedule with a partial set of days.
+- **Hand-written TypeORM migrations, `synchronize` always off.** Schema changes only ever
+  come from a reviewed, version-controlled migration file, never from auto-sync — so what's
+  in the database always matches code that's been read and committed.
 - **No date library on the frontend.** The only timestamp conversion needed client-side
   is `datetime-local` input ↔ ISO string, which native `Date` handles correctly; adding
   Luxon to the frontend bundle for that alone wasn't justified. All *business-hours* math

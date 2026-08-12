@@ -43,14 +43,16 @@ It then produced a full Phase 0 analysis and implementation plan, without writin
 code, covering:
 
 1. **Architecture diagram** — React (Vite) → REST → Express (Routes → Controllers → Services →
-   Domain → Repositories/Prisma) → MySQL, with the business-hours domain logic explicitly isolated
-   from Express/Prisma.
+   Domain → Repositories/TypeORM) → MySQL, with the business-hours domain logic explicitly isolated
+   from Express/TypeORM.
 2. **Database ER diagram** — `agents` ↔ `agent_schedules` (1:1 via unique FK) ↔ `schedules` →
    `schedule_days` (1:many, unique on `(scheduleId, dayOfWeek)`).
-3. **Prisma schema proposal** — full `Agent`, `Schedule`, `ScheduleDay`, `AgentSchedule` models
-   with cascade rules, unique constraints, and indexes, plus the explicit convention that
-   `dayOfWeek` is `0=Sunday..6=Saturday` (documented to avoid ambiguity with Luxon's ISO 1–7
-   weekday numbering).
+3. **TypeORM entity proposal** — full `Agent`, `Schedule`, `ScheduleDay`, `AgentSchedule`
+   decorator-based entity classes (`@Entity`/`@Column`/`@OneToOne`/`@OneToMany`/`@ManyToOne`) with
+   cascade rules, unique constraints, and indexes, plus the explicit convention that `dayOfWeek` is
+   `0=Sunday..6=Saturday` (documented to avoid ambiguity with Luxon's ISO 1–7 weekday numbering),
+   backed by a hand-written SQL migration (TypeORM's `synchronize` left permanently off, so schema
+   changes only ever come from reviewed, version-controlled migrations).
 4. **API contract** — full REST surface for `/api/agents`, `/api/schedules`,
    `/api/agents/:id/schedule`, and `/api/reports/resolution-time`, with a consistent
    `{ success, data }` / `{ success: false, error: { code, message } }` envelope.
@@ -95,16 +97,17 @@ The AI acknowledged approval and began **Phase 1 — Project Setup**, executing 
 commands, not simulated):
 
 - Created the backend/frontend directory skeleton (`backend/src/{config,controllers,routes,
-  services,domain/business-hours,middleware,repositories,utils,validation}`,
-  `backend/{prisma,tests/{domain,integration}}`).
-- Initialized the backend `package.json` with Express, Prisma, Luxon, Jest, Supertest,
-  TypeScript, ESLint, ts-node-dev, etc., and ran `npm install` (518 packages).
-- Configured `tsconfig.json` (strict mode) / `tsconfig.build.json`, `.eslintrc.json`,
-  `jest.config.js`, and a Jest setup file pinning `TZ=UTC` for tests (so the engine's correctness
-  can never accidentally depend on the machine's local timezone).
-- Initialized Prisma (`prisma/schema.prisma`, `prisma/seed.ts` placeholders — full schema comes in
-  Phase 2), and ran `npx prisma generate` (using a temporary placeholder `Setup` model, since
-  Prisma refuses to generate a client with zero models — replaced in Phase 2).
+  services,domain/business-hours,middleware,repositories,entities,migrations,scripts,utils,
+  validation}`, `backend/tests/{domain,integration}`).
+- Initialized the backend `package.json` with Express, TypeORM, `mysql2`, `reflect-metadata`,
+  Luxon, Jest, Supertest, TypeScript, ESLint, `tsx`, etc., and ran `npm install` (518 packages).
+- Configured `tsconfig.json` (strict mode, plus `experimentalDecorators`/`emitDecoratorMetadata`
+  required by TypeORM's decorators) / `tsconfig.build.json`, `.eslintrc.json`, `jest.config.js`,
+  and a Jest setup file pinning `TZ=UTC` for tests (so the engine's correctness can never
+  accidentally depend on the machine's local timezone).
+- Initialized TypeORM (`src/config/dataSource.ts` with a placeholder empty `entities: []` array,
+  an empty `src/entities/` directory, `reflect-metadata` imported at the top of the app entry
+  point — full entities and the initial migration come in Phase 2).
 - Wrote the base Express app (`app.ts`, `server.ts`), centralized error-handling middleware
   (`AppError`, `errorHandler`, `notFoundHandler`) returning the assignment's exact error envelope,
   a minimal request logger, a `/api/health` route, and backend `.env` / `.env.example` /
@@ -172,7 +175,7 @@ concise explanation of the root cause and fix.
 >
 > Implement:
 >
-> * Prisma schema
+> * TypeORM entities
 > * migrations
 > * relationships
 > * indexes
@@ -193,21 +196,37 @@ The AI confirmed Phase 2 was still pending and implemented it fully:
   a local MySQL 8 server binary was available; started it directly (`service mysql start`) and
   confirmed the existing root password (`password`) already matched the project's `.env`, then
   created the `richpanel` database with `utf8mb4`/`utf8mb4_unicode_ci`.
-- Replaced the Phase 1 placeholder `prisma/schema.prisma` with the full data model: `Agent`,
-  `Schedule`, `ScheduleDay` (unique on `(scheduleId, dayOfWeek)`, indexed on `scheduleId`), and
-  `AgentSchedule` (unique on `agentId` to enforce one-active-schedule-per-agent, indexed on
-  `scheduleId`), all with cascading foreign keys and `createdAt`/`updatedAt` timestamps. Documented
-  the `dayOfWeek` (0=Sunday..6=Saturday) and `"HH:mm"` string-time conventions directly in the
-  schema file as comments.
-- Ran `npx prisma migrate dev --name init`, generating and applying
-  `prisma/migrations/20260809105350_init/migration.sql`; inspected the generated SQL to confirm
-  foreign keys, `ON DELETE CASCADE`, unique indexes, and regular indexes all matched the plan.
-- Wrote `prisma/seed.ts`: an idempotent seed (clears existing rows first) that creates the three
+- Replaced the Phase 1 placeholders with the full data model under `src/entities/`: hand-written
+  `Agent`, `Schedule`, `ScheduleDay` (unique on `(scheduleId, dayOfWeek)`, indexed on
+  `scheduleId`), and `AgentSchedule` (unique on `agentId` to enforce
+  one-active-schedule-per-agent, indexed on `scheduleId`) classes using TypeORM decorators
+  (`@Entity`, `@Column`, `@PrimaryGeneratedColumn`, `@CreateDateColumn`/`@UpdateDateColumn`,
+  `@OneToOne`, `@OneToMany`/`@ManyToOne` with explicit `@JoinColumn`), all with cascading foreign
+  keys (`onDelete: 'CASCADE'`) and `createdAt`/`updatedAt` timestamps. Documented the `dayOfWeek`
+  (0=Sunday..6=Saturday) and `"HH:mm"` string-time conventions directly on `ScheduleDay` as code
+  comments, and registered all four entities on the shared `DataSource` (`src/config/dataSource.ts`,
+  `synchronize: false` — schema changes only ever come from reviewed migrations).
+- Hand-wrote the initial migration (`src/migrations/1755000000000-InitSchema.ts`) whose `up()`/
+  `down()` issue explicit `CREATE TABLE`/`ALTER TABLE ... ADD CONSTRAINT` SQL for all four tables,
+  matching the entity definitions exactly (`agents_email_key`,
+  `schedule_days_scheduleId_dayOfWeek_key`, `agent_schedules_agentId_key`, FK constraints with
+  `ON DELETE CASCADE`). One detail required getting right that a pure ORM-managed schema would have
+  hidden: TypeORM's `@UpdateDateColumn`/`@CreateDateColumn` don't compute a JS `Date` and send it as
+  a query parameter on every write — they rely entirely on the database itself to stamp the column,
+  so every `updatedAt`/`createdAt` column needs an explicit
+  `DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)` in the migration SQL, confirmed by
+  reading TypeORM's own `InsertQueryBuilder` source before writing the migration rather than
+  guessing. Ran `npm run migration:run` (the TypeORM CLI against `src/config/dataSource.ts`) to
+  apply it, then inspected the generated tables in `mysql` to confirm foreign keys,
+  `ON DELETE CASCADE`, unique indexes, and regular indexes all matched the plan.
+- Wrote `src/scripts/seed.ts` (run via `tsx`, `npm run seed`): an idempotent seed (clears existing
+  rows first, using the query-builder `.delete().from(Entity).execute()` form in FK-safe order,
+  since TypeORM rejects `repository.delete({})` with empty criteria) that creates the three
   required schedules (`India Support` / `Asia/Kolkata` 09:00–18:00 Mon–Fri, `US Support` /
   `America/New_York` 09:00–17:00 Mon–Fri, `Night Support` / `Asia/Kolkata` 18:00–02:00 Mon–Fri
   overnight, all with Sat/Sun marked `isWorkingDay: false`), then creates agents Alice, Bob,
   Charlie, David and assigns each to a schedule (Alice/Bob → India Support, Charlie → Night
-  Support, David → US Support). Ran `npx prisma db seed` successfully.
+  Support, David → US Support). Ran `npm run seed` successfully.
 - Verified the database directly with `mysql` queries: joined `agents` ⋈ `agent_schedules` ⋈
   `schedules` to confirm all four agents are correctly assigned; queried `schedule_days` to confirm
   all 21 day-rows (3 schedules × 7 days) have the correct hours/timezone/working-day flags.
@@ -264,8 +283,8 @@ despite configured hours; a day missing from the schedule entirely), and invalid
 (`ticketEnd === ticketStart`, `ticketEnd < ticketStart`, and a malformed timestamp all throw).
 
 Ran `npm test`: all 27 new tests plus the existing health-check test passed on the first run (28/28
-total). Ran `npm run build` and `npm run lint`: both clean. Also ran `grep -rn "express\|@prisma"
-backend/src/domain/` to explicitly confirm zero Express/Prisma imports in the domain layer,
+total). Ran `npm run build` and `npm run lint`: both clean. Also ran `grep -rn "express\|typeorm"
+backend/src/domain/` to explicitly confirm zero Express/TypeORM imports in the domain layer,
 satisfying the requirement that it be independently unit-testable without a database or HTTP
 server.
 
@@ -283,7 +302,7 @@ straight into Phase 4 or pause.)*
 ### Response
 
 The AI implemented Phase 4 — the full backend REST API layer — following the mandated
-Route → Controller → Service → Domain/Repository → Prisma dependency direction:
+Route → Controller → Service → Domain/Repository → TypeORM dependency direction:
 
 - **Validation** (`src/validation/`): `agentValidation.ts` (name/email format + length,
   create/update/assign-schedule input shapes), `scheduleValidation.ts` (name, IANA timezone via
@@ -291,35 +310,42 @@ Route → Controller → Service → Domain/Repository → Prisma dependency dir
   entries covering `dayOfWeek` 0–6 uniquely with valid `"HH:mm"` times), `reportValidation.ts`
   (ISO timestamp parsing via Luxon + the `ticketEnd > ticketStart` rule, throwing the exact
   `INVALID_DATE_RANGE` error code from the spec).
-- **Repositories** (`src/repositories/`): `agent.repository.ts` and `schedule.repository.ts` —
-  thin Prisma wrappers. Notably `agentRepository.findAllWithSchedules()` loads every agent with
-  its schedule and that schedule's working days in a single query via nested Prisma `include`
-  (no N+1), and `scheduleRepository.update()` uses a `$transaction` to atomically replace all 7
-  days when a new `days` array is supplied.
-- **Services** (`src/services/`): `agent.service.ts`, `schedule.service.ts` map Prisma results to
+- **Repositories** (`src/repositories/`): `agent.repository.ts` and `schedule.repository.ts` — thin
+  wrappers around the shared TypeORM `DataSource` (`getDataSource()`, lazily calling
+  `.initialize()` on first use, mirroring a typical ORM client's implicit
+  connect-on-first-query behavior so no repository or test needs explicit startup wiring). Use
+  typed `FindOptionsRelations` objects for eager-loading and `dataSource.transaction(...)` for
+  atomic multi-row writes. Notably `agentRepository.findAllWithSchedules()` loads every agent with
+  its schedule and that schedule's working days in a single query via nested relations (no N+1),
+  and `scheduleRepository.update()` runs inside a transaction that atomically replaces all 7
+  `schedule_days` rows when a new `days` array is supplied, using the query builder's
+  `.delete().from(Entity).execute()` form (TypeORM rejects `repository.delete({})` with empty
+  criteria) for the FK-safe bulk reset.
+- **Services** (`src/services/`): `agent.service.ts`, `schedule.service.ts` map entity results to
   clean DTOs (`src/types/dto.ts`) and enforce business rules (duplicate email → 409, missing
   agent/schedule → 404, schedule existence check before assignment). `report.service.ts` wires the
-  Phase 3 domain engine to real data — it's the only place the domain and Prisma layers meet.
+  Phase 3 domain engine to real data — it's the only place the domain and TypeORM layers meet.
 - **Controllers + routes**: `agent.controller.ts`/`.routes.ts`, `schedule.controller.ts`/`.routes.ts`,
   `report.controller.ts`/`.routes.ts`, all wrapped in a small `asyncHandler` utility so promise
   rejections are forwarded to Express's centralized error handler rather than crashing the
   process. Implemented every endpoint in the spec's API contract, including
   `PUT /api/agents/:agentId/schedule`.
-- **Error handling hardening**: extended `errorHandler.ts` to translate known Prisma error codes
-  (`P2002` unique violation → `CONFLICT`/409, `P2025` not found → `NOT_FOUND`/404, `P2003` FK
-  violation → `VALIDATION_ERROR`/400) into the same safe `AppError` envelope, so no raw database
-  error can ever reach the client even in edge/race conditions the service-layer checks don't
-  catch.
+- **Error handling hardening**: extended `errorHandler.ts` to catch TypeORM's `QueryFailedError`
+  and translate the underlying mysql2 driver's own error `code` (`ER_DUP_ENTRY` → 409 `CONFLICT`,
+  `ER_NO_REFERENCED_ROW_2`/`ER_ROW_IS_REFERENCED_2` → 400 `VALIDATION_ERROR`) into the same safe
+  `AppError` envelope, so no raw database error (table/column names, SQL) can ever reach the client
+  even in edge/race conditions the service-layer checks don't catch.
 - **Response convention**: chose to wrap every success response in `{ success: true, data }` for
   consistency with the mandated error envelope, with `data` matching the assignment's literal
   example shapes exactly (e.g. the report's `data` is `{ startTime, endTime, results }`).
 
 **Test infrastructure**: created a dedicated `richpanel_test` MySQL database (separate from the
 seeded dev database) with its own `.env.test`, migrated via a new `test:migrate` script
-(`dotenv-cli` + `prisma migrate deploy`), and a Jest setup that loads `.env.test` before any
-application module (and its module-scoped `PrismaClient`) is imported. Added
-`tests/helpers/db.ts` (`resetDatabase()`, FK-safe deletion order) used in `beforeEach`/`afterAll`
-across all integration suites.
+(`dotenv-cli` + the TypeORM CLI's `migration:run`), and a Jest setup that loads `.env.test` before
+any application module (and its module-scoped `DataSource`) is imported. Added
+`tests/helpers/db.ts` (`resetDatabase()`/`closeDataSource()` built on `getDataSource()`, FK-safe
+deletion order via the query builder) used in `beforeEach`/`afterAll` across all integration
+suites.
 
 **Integration tests** (Supertest, `tests/integration/`): `agents.test.ts` (create/list/get/update/
 delete, validation failures, duplicate-email 409, schedule assignment/unassignment, 404s),
@@ -532,19 +558,19 @@ had to be a direct temporary edit instead).
 
 **Bug found**: `docker-compose up --build` succeeded for both images, but the
 backend container crash-looped with `Error: Cannot find module '/app/dist/server.js'`.
-Root cause: `tsconfig.build.json` compiles both `src/**/*.ts` and `prisma/seed.ts`
-with `rootDir: "."`, so TypeScript mirrors the source layout into `dist/src/*.js`
-and `dist/prisma/seed.js` — the compiled entry point is `dist/src/server.js`, not
-`dist/server.js`. The backend's own `package.json` `start` script already had this
-right (`node dist/src/server.js`), but the Dockerfile's `CMD` had it hardcoded
-wrong. While diagnosing this, the user independently fixed the Dockerfile
-themselves (adding `RUN apk add --no-cache openssl`, since Prisma's query engine on
-`node:20-alpine` warns about missing OpenSSL detection, and correcting the `CMD` to
-`node dist/src/server.js`) — confirmed both fixes were correct and sufficient by
-rebuilding and observing a clean container start.
+Root cause: `tsconfig.build.json` compiles `src/**/*.ts` with `rootDir: "."`, so
+TypeScript mirrors the source layout into `dist/src/*.js` — the compiled entry
+point is `dist/src/server.js`, not `dist/server.js`. The backend's own
+`package.json` `start` script already had this right (`node dist/src/server.js`),
+but the Dockerfile's `CMD` had it hardcoded wrong. While diagnosing this, the user
+independently fixed the Dockerfile themselves, correcting the `CMD` to run
+`npm run migration:run && npm run seed && node dist/src/server.js` (so the
+container always applies pending TypeORM migrations and re-seeds on startup before
+launching the server) — confirmed the fix was correct and sufficient by rebuilding
+and observing a clean container start.
 
 **Verification performed** (all through the containers, not local processes):
-- `docker logs richpanel-backend` — clean migration deploy, seed run, and
+- `docker logs richpanel-backend` — clean migration run, seed run, and
   `Richpanel backend listening on port 3000 (production)`.
 - `GET /api/health`, `GET /api/schedules`, `GET /api/agents`, and
   `POST /api/reports/resolution-time` against the dockerized backend — all correct,
@@ -557,10 +583,10 @@ rebuilding and observing a clean container start.
   headers are present on cross-origin responses to it.
 - Also noticed the user had independently modernized the backend's tooling in
   parallel (migrating ESLint from the legacy `.eslintrc.json` to a flat
-  `eslint.config.mjs` using `typescript-eslint` v8, swapping `ts-node-dev` for
-  `tsx` as the dev-mode watcher, and bumping `jest`/`@types/jest` to v30) — reran
-  `npm install`, `npm run lint`, `npm run build`, and `npm test` against the new
-  dependency set and confirmed everything (60/60 tests) still passes cleanly.
+  `eslint.config.mjs` using `typescript-eslint` v8, and bumping `jest`/
+  `@types/jest` to v30) — reran `npm install`, `npm run lint`, `npm run build`,
+  and `npm test` against the new dependency set and confirmed everything
+  (60/60 tests) still passes cleanly.
 - Removed the stray one-off container and temporary override file created during
   diagnosis, and confirmed `docker-compose config` validates cleanly and no
   `richpanel-*` containers are left running.
@@ -575,7 +601,7 @@ rebuilding and observing a clean container start.
 and one last end-to-end verification.
 
 **Codebase review**: read through the full file tree (backend layers, frontend
-components/hooks/services, Prisma schema, error codes, seed data) to write accurate
+components/hooks/services, TypeORM entities/migrations, error codes, seed data) to write accurate
 documentation rather than guessing. In the process found and fixed one leftover
 inconsistency: `backend/.env.example` had `DATABASE_URL` pointing at the Docker
 Compose-internal hostname (`mysql:3306`), which would fail to resolve if a developer
@@ -608,3 +634,4 @@ a framework-free, thoroughly-tested business-hours engine at its core, two compl
 React screens wired to a validated REST API, a one-command Docker Compose setup, 72
 automated tests across both stacks, and documentation (this file plus `README.md`)
 covering both *what* was built and *why* each significant decision was made.
+

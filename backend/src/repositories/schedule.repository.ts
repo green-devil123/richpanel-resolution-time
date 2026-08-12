@@ -1,9 +1,12 @@
-import { prisma } from '../config/prisma';
+import type { FindOptionsRelations } from 'typeorm';
+import { getDataSource } from '../config/dataSource';
+import { Schedule } from '../entities/Schedule';
+import { ScheduleDay } from '../entities/ScheduleDay';
 
-const SCHEDULE_INCLUDE = {
-  days: { orderBy: { dayOfWeek: 'asc' } },
-  agentSchedules: { include: { agent: true } },
-} as const;
+const SCHEDULE_RELATIONS: FindOptionsRelations<Schedule> = {
+  days: true,
+  agentSchedules: { agent: true },
+};
 
 export interface ScheduleDayWriteInput {
   dayOfWeek: number;
@@ -13,47 +16,57 @@ export interface ScheduleDayWriteInput {
 }
 
 export const scheduleRepository = {
-  findAll() {
-    return prisma.schedule.findMany({ include: SCHEDULE_INCLUDE, orderBy: { id: 'asc' } });
+  async findAll() {
+    const dataSource = await getDataSource();
+    return dataSource.getRepository(Schedule).find({ relations: SCHEDULE_RELATIONS, order: { id: 'ASC' } });
   },
 
-  findById(id: number) {
-    return prisma.schedule.findUnique({ where: { id }, include: SCHEDULE_INCLUDE });
+  async findById(id: number) {
+    const dataSource = await getDataSource();
+    return dataSource.getRepository(Schedule).findOne({ where: { id }, relations: SCHEDULE_RELATIONS });
   },
 
   async create(data: { name: string; timezone: string; days: ScheduleDayWriteInput[] }) {
-    const created = await prisma.schedule.create({
-      data: {
-        name: data.name,
-        timezone: data.timezone,
-        days: { create: data.days },
-      },
+    const dataSource = await getDataSource();
+    const createdId = await dataSource.transaction(async (manager) => {
+      const schedule = await manager.save(
+        manager.create(Schedule, { name: data.name, timezone: data.timezone })
+      );
+      const days = data.days.map((day) => manager.create(ScheduleDay, { ...day, scheduleId: schedule.id }));
+      await manager.save(ScheduleDay, days);
+      return schedule.id;
     });
-    return this.findById(created.id);
+    return this.findById(createdId);
   },
 
   async update(
     id: number,
     data: Partial<{ name: string; timezone: string; days: ScheduleDayWriteInput[] }>
   ) {
-    await prisma.$transaction(async (tx) => {
+    const dataSource = await getDataSource();
+    await dataSource.transaction(async (manager) => {
       if (data.days) {
-        await tx.scheduleDay.deleteMany({ where: { scheduleId: id } });
+        await manager.delete(ScheduleDay, { scheduleId: id });
       }
-      await tx.schedule.update({
-        where: { id },
-        data: {
+
+      if (data.name !== undefined || data.timezone !== undefined) {
+        await manager.update(Schedule, { id }, {
           ...(data.name !== undefined ? { name: data.name } : {}),
           ...(data.timezone !== undefined ? { timezone: data.timezone } : {}),
-          ...(data.days ? { days: { create: data.days } } : {}),
-        },
-      });
+        });
+      }
+
+      if (data.days) {
+        const days = data.days.map((day) => manager.create(ScheduleDay, { ...day, scheduleId: id }));
+        await manager.save(ScheduleDay, days);
+      }
     });
     return this.findById(id);
   },
 
-  remove(id: number) {
+  async remove(id: number) {
+    const dataSource = await getDataSource();
     // Cascades to schedule_days and agent_schedules (agents themselves are not deleted).
-    return prisma.schedule.delete({ where: { id } });
+    await dataSource.getRepository(Schedule).delete({ id });
   },
 };

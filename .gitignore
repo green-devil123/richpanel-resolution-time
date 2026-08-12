@@ -22,8 +22,5 @@ coverage/
 .vscode/
 .idea/
 
-# Prisma
-backend/prisma/*.db
-
 # TypeScript build info
 *.tsbuildinfo
